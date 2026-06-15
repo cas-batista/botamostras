@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel do Bot Solo & Cia</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <img src="./mark.svg" alt="">
+      <div>
+        <h1>Painel do Bot</h1>
+        <p>Cadastro de amostras</p>
+      </div>
+    </div>
+    <div class="header-status">
+      <span id="server-status" class="status-pill">Servidor local</span>
+      <span id="bot-status" class="status-pill muted">Bot parado</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar" aria-label="Etapas">
+      <div class="step current" data-step="1">
+        <span>1</span>
+        <strong>Planilha</strong>
+      </div>
+      <div class="step" data-step="2">
+        <span>2</span>
+        <strong>Prévia</strong>
+      </div>
+      <div class="step" data-step="3">
+        <span>3</span>
+        <strong>Navegador</strong>
+      </div>
+      <div class="step" data-step="4">
+        <span>4</span>
+        <strong>Preencher</strong>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <section class="band config-band" aria-labelledby="config-title">
+        <div class="band-title">
+          <h2 id="config-title">Entrada</h2>
+          <button id="use-model" class="secondary" type="button">Usar modelo novo</button>
+          <button id="use-legacy" class="secondary" type="button">Usar planilha antiga</button>
+        </div>
+
+        <div class="field-grid">
+          <label class="wide">
+            <span>Planilha de entrada</span>
+            <input id="entrada" type="text" spellcheck="false">
+          </label>
+          <label class="wide">
+            <span>Planilha de serviços</span>
+            <input id="servicos" type="text" spellcheck="false">
+          </label>
+          <label>
+            <span>Abas</span>
+            <input id="abas" type="text" value="Entrada Bot" spellcheck="false">
+          </label>
+          <label>
+            <span>Modo</span>
+            <select id="modo">
+              <option value="agrupar">Agrupar blocos</option>
+              <option value="individual">Linha a linha</option>
+            </select>
+          </label>
+          <label>
+            <span>Tipo padrão</span>
+            <input id="tipo-padrao" type="text" value="Solo">
+          </label>
+          <label>
+            <span>Serviço padrão</span>
+            <input id="servico-padrao" type="text">
+          </label>
+          <label>
+            <span>Convênio padrão</span>
+            <input id="convenio-padrao" type="text" value="Nenhum">
+          </label>
+          <label>
+            <span>Limite de teste</span>
+            <input id="limite" type="number" min="0" step="1" value="0">
+          </label>
+        </div>
+
+        <div class="actions">
+          <button id="load-sheets" class="secondary" type="button">Carregar abas</button>
+          <button id="prepare" class="primary" type="button">Gerar prévia</button>
+        </div>
+
+        <div id="sheet-list" class="sheet-list" aria-live="polite"></div>
+      </section>
+
+      <section class="band preview-band" aria-labelledby="preview-title">
+        <div class="band-title">
+          <div>
+            <h2 id="preview-title">Prévia</h2>
+            <p id="preview-summary">Nenhuma prévia gerada.</p>
+          </div>
+          <div class="actions compact">
+            <button id="start-bot" class="secondary" type="button" disabled>Abrir navegador</button>
+            <button id="ready-bot" class="primary" type="button" disabled>Começar preenchimento</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table id="preview-table">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="band status-band" aria-labelledby="status-title">
+        <div class="band-title">
+          <div>
+            <h2 id="status-title">Execução</h2>
+            <p id="run-summary">Aguardando preparo da planilha.</p>
+          </div>
+          <div class="actions compact">
+            <button id="close-bot" class="secondary" type="button" disabled>Fechar navegador</button>
+            <button id="stop-bot" class="danger" type="button" disabled>Parar processo</button>
+          </div>
+        </div>
+        <pre id="log"></pre>
+      </section>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

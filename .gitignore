@@ -1,0 +1,8 @@
+work/
+*.pyc
+__pycache__/
+outputs/soloecia_bot/__pycache__/
+outputs/soloecia_bot/amostras_preparadas.csv
+outputs/soloecia_bot/amostras_preparadas.json
+outputs/soloecia_bot/.bot_*
+outputs/soloecia_bot/painel_bot.log

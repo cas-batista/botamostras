@@ -23,6 +23,15 @@ Modo mais amigável, com tela local:
 
 Isso abre `http://127.0.0.1:17890`. Pela tela você pode carregar abas, gerar prévia, abrir o navegador do bot e liberar o preenchimento depois que os dados manuais estiverem prontos.
 
+Fluxo recomendado no painel:
+
+1. Selecione a planilha recebida do cliente ou use o modelo novo.
+2. Clique em `Carregar abas` e escolha a aba com as amostras.
+3. Clique em `Gerar prévia`.
+4. Revise a grade de `Recebimento e conferência`; corrija células, desmarque linhas que não devem entrar ou use `Adicionar linha`.
+5. Clique em `Salvar conferência`.
+6. Clique em `Abrir navegador`, preencha os dados manuais no sistema e então clique em `Começar preenchimento`.
+
 Para usar o modelo novo de preenchimento direto:
 
 ```powershell

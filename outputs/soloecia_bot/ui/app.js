@@ -5,6 +5,8 @@ const state = {
   selectedSheets: new Set(),
   prepared: false,
   botRunning: false,
+  reviewDirty: false,
+  reviewOperations: [],
 };
 
 const els = {
@@ -24,6 +26,21 @@ const els = {
   botStatus: $("#bot-status"),
   serverStatus: $("#server-status"),
 };
+
+const REVIEW_COLUMNS = [
+  ["tipo", "Tipo"],
+  ["servico", "Serviço"],
+  ["convenio", "Convênio"],
+  ["nome_amostra", "Nome da Amostra"],
+  ["numero_inicial", "Nº Inicial"],
+  ["quantidade", "Qtde"],
+  ["talhao", "Talhão"],
+  ["area", "Área"],
+  ["profundidade", "Profundidade"],
+  ["profundidade2", "Profundidade 2"],
+  ["cultura", "Cultura"],
+  ["aba", "Origem"],
+];
 
 function payload() {
   return {
@@ -75,46 +92,87 @@ function appendLog(text) {
   els.log.scrollTop = els.log.scrollHeight;
 }
 
-function renderPreview(preview) {
+function normalizeOperations(operations) {
+  return (operations || []).map((operation) => ({
+    _enabled: operation._enabled !== false,
+    aba: operation.aba || "Conferência",
+    tipo: operation.tipo || "",
+    servico: operation.servico || "",
+    convenio: operation.convenio || "Nenhum",
+    nome_amostra: operation.nome_amostra || "",
+    numero_inicial: operation.numero_inicial || "1",
+    quantidade: operation.quantidade || 1,
+    talhao: operation.talhao || "",
+    area: operation.area || "",
+    profundidade: operation.profundidade || "",
+    profundidade2: operation.profundidade2 || "",
+    cultura: operation.cultura || "",
+    codigos: operation.codigos || [],
+  }));
+}
+
+function reviewedOperations() {
+  return state.reviewOperations
+    .filter((operation) => operation._enabled !== false)
+    .map(({ _enabled, ...operation }) => operation);
+}
+
+function setReviewDirty(dirty) {
+  state.reviewDirty = dirty;
+  $("#save-review").disabled = !state.reviewOperations.length || !dirty;
+  $("#add-row").disabled = false;
+  if (dirty) {
+    state.prepared = false;
+    $("#start-bot").disabled = true;
+  }
+}
+
+function renderReviewTable() {
   const thead = els.previewTable.querySelector("thead");
   const tbody = els.previewTable.querySelector("tbody");
   thead.innerHTML = "";
   tbody.innerHTML = "";
 
-  if (!preview || !preview.headers || !preview.headers.length) {
+  if (!state.reviewOperations.length) {
     return;
   }
 
-  const visibleHeaders = [
-    "aba",
-    "tipo",
-    "servico",
-    "convenio",
-    "nome_amostra",
-    "numero_inicial",
-    "quantidade",
-    "talhao",
-    "profundidade",
-    "profundidade2",
-    "cultura",
-  ];
-  const indexes = visibleHeaders
-    .map((header) => preview.headers.indexOf(header))
-    .filter((index) => index >= 0);
-
   const headRow = document.createElement("tr");
-  indexes.forEach((index) => {
+  ["Usar", ...REVIEW_COLUMNS.map(([, label]) => label)].forEach((label) => {
     const th = document.createElement("th");
-    th.textContent = preview.headers[index];
+    th.textContent = label;
     headRow.appendChild(th);
   });
   thead.appendChild(headRow);
 
-  preview.rows.forEach((row) => {
+  state.reviewOperations.forEach((operation, rowIndex) => {
     const tr = document.createElement("tr");
-    indexes.forEach((index) => {
+    if (operation._enabled === false) {
+      tr.classList.add("disabled-row");
+    }
+
+    const useCell = document.createElement("td");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = operation._enabled !== false;
+    checkbox.addEventListener("change", () => {
+      operation._enabled = checkbox.checked;
+      renderReviewTable();
+      setReviewDirty(true);
+    });
+    useCell.appendChild(checkbox);
+    tr.appendChild(useCell);
+
+    REVIEW_COLUMNS.forEach(([field]) => {
       const td = document.createElement("td");
-      td.textContent = row[index] || "";
+      td.contentEditable = "true";
+      td.dataset.row = String(rowIndex);
+      td.dataset.field = field;
+      td.textContent = operation[field] || "";
+      td.addEventListener("input", () => {
+        state.reviewOperations[rowIndex][field] = td.textContent.trim();
+        setReviewDirty(true);
+      });
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
@@ -169,7 +227,7 @@ async function refreshStatus() {
     $("#stop-bot").disabled = !data.running;
     $("#start-bot").disabled = !state.prepared || data.running;
 
-    if (data.prepared && !state.prepared) {
+    if (data.prepared && !state.prepared && !state.reviewDirty) {
       state.prepared = true;
       $("#start-bot").disabled = data.running;
     }
@@ -207,11 +265,15 @@ async function prepare() {
   setBusy(button, true, "Preparando");
   try {
     const data = await api("/api/prepare", payload());
-    state.prepared = Number(data.totalOperacoes) > 0;
-    els.previewSummary.textContent = `${data.totalOperacoes} operações preparadas. CSV: ${data.csvPath}`;
-    els.runSummary.textContent = state.prepared ? "Prévia pronta para revisão." : "Nenhuma linha ativa para cadastrar.";
-    renderPreview(data.preview);
-    $("#start-bot").disabled = !state.prepared;
+    state.reviewOperations = normalizeOperations(data.operations);
+    state.prepared = false;
+    state.reviewDirty = state.reviewOperations.length > 0;
+    els.previewSummary.textContent = `${data.totalOperacoes} operações importadas para conferência. CSV: ${data.csvPath}`;
+    els.runSummary.textContent = state.reviewOperations.length ? "Confira e salve antes da automação." : "Nenhuma linha ativa para cadastrar.";
+    renderReviewTable();
+    $("#add-row").disabled = false;
+    $("#save-review").disabled = !state.reviewDirty;
+    $("#start-bot").disabled = true;
     setStep(2);
     appendLog((data.stdout || "").trim() || "Prévia gerada.");
     if (data.warnings && data.warnings.length) {
@@ -221,6 +283,57 @@ async function prepare() {
     appendLog(error.message);
   } finally {
     setBusy(button, false);
+  }
+}
+
+function addReviewRow() {
+  const last = state.reviewOperations[state.reviewOperations.length - 1] || {};
+  state.reviewOperations.push({
+    _enabled: true,
+    aba: "Conferência",
+    tipo: last.tipo || els.tipoPadrao.value.trim() || "Solo",
+    servico: last.servico || els.servicoPadrao.value.trim() || "",
+    convenio: last.convenio || els.convenioPadrao.value.trim() || "Nenhum",
+    nome_amostra: "",
+    numero_inicial: "1",
+    quantidade: 1,
+    talhao: last.talhao || "",
+    area: "",
+    profundidade: last.profundidade || "",
+    profundidade2: last.profundidade2 || "",
+    cultura: last.cultura || "",
+    codigos: [],
+  });
+  renderReviewTable();
+  setReviewDirty(true);
+  els.previewSummary.textContent = `${state.reviewOperations.length} linhas em conferência.`;
+}
+
+async function saveReview() {
+  const button = $("#save-review");
+  setBusy(button, true, "Salvando");
+  try {
+    const selected = reviewedOperations();
+    const data = await api("/api/save-review", {
+      entrada: els.entrada.value.trim(),
+      servicos: els.servicos.value.trim(),
+      operations: selected,
+    });
+    state.prepared = Number(data.totalOperacoes) > 0;
+    state.reviewDirty = false;
+    $("#start-bot").disabled = !state.prepared;
+    $("#save-review").disabled = true;
+    els.previewSummary.textContent = `${data.totalOperacoes} operações conferidas. CSV: ${data.csvPath}`;
+    els.runSummary.textContent = "Conferência salva. Automação liberada.";
+    appendLog(`Conferência salva: ${data.totalOperacoes} operações.`);
+    if (data.warnings && data.warnings.length) {
+      appendLog(`Avisos: ${data.warnings.join(" | ")}`);
+    }
+  } catch (error) {
+    appendLog(error.message);
+  } finally {
+    setBusy(button, false);
+    $("#save-review").disabled = !state.reviewDirty;
   }
 }
 
@@ -297,6 +410,8 @@ function bindEvents() {
 
   $("#load-sheets").addEventListener("click", loadSheets);
   $("#prepare").addEventListener("click", prepare);
+  $("#add-row").addEventListener("click", addReviewRow);
+  $("#save-review").addEventListener("click", saveReview);
   $("#start-bot").addEventListener("click", startBot);
   $("#ready-bot").addEventListener("click", readyBot);
   $("#close-bot").addEventListener("click", closeBot);

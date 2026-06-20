@@ -68,7 +68,7 @@ function readBody(req) {
     let body = "";
     req.on("data", (chunk) => {
       body += chunk;
-      if (body.length > 1024 * 1024) {
+      if (body.length > 8 * 1024 * 1024) {
         reject(new Error("Requisicao muito grande."));
       }
     });
@@ -142,6 +142,63 @@ function readCsvPreview(filePath, maxRows = 25) {
   const headers = parseCsvLine(lines[0]);
   const rows = lines.slice(1, maxRows + 1).map((line) => parseCsvLine(line));
   return { headers, rows };
+}
+
+function csvEscape(value) {
+  const text = value === undefined || value === null ? "" : String(value);
+  if (/[",\r\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+function writeOperationsCsv(filePath, operations) {
+  const columns = [
+    "aba",
+    "tipo",
+    "servico",
+    "convenio",
+    "nome_amostra",
+    "numero_inicial",
+    "quantidade",
+    "talhao",
+    "area",
+    "profundidade",
+    "profundidade2",
+    "cultura",
+    "codigos",
+  ];
+  const lines = [columns.join(",")];
+  operations.forEach((operation) => {
+    const row = columns.map((column) => {
+      if (column === "codigos" && Array.isArray(operation.codigos)) {
+        return csvEscape(operation.codigos.join(", "));
+      }
+      return csvEscape(operation[column]);
+    });
+    lines.push(row.join(","));
+  });
+  fs.writeFileSync(filePath, `\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
+}
+
+function sanitizeOperation(operation, index) {
+  const quantidade = Math.max(1, Number.parseInt(operation.quantidade || 1, 10) || 1);
+  return {
+    aba: String(operation.aba || "Conferencia"),
+    tipo: String(operation.tipo || "").trim(),
+    servico: String(operation.servico || "").trim(),
+    convenio: String(operation.convenio || "Nenhum").trim(),
+    nome_amostra: String(operation.nome_amostra || "").trim(),
+    numero_inicial: String(operation.numero_inicial || "1").trim(),
+    quantidade,
+    talhao: String(operation.talhao || "").trim(),
+    area: String(operation.area || "").trim(),
+    profundidade: String(operation.profundidade || "").trim(),
+    profundidade2: String(operation.profundidade2 || "").trim(),
+    cultura: String(operation.cultura || "").trim(),
+    codigos: Array.isArray(operation.codigos) ? operation.codigos : [],
+    ordem_conferencia: index + 1,
+  };
 }
 
 function getLogTail(maxChars = 8000) {
@@ -230,6 +287,55 @@ async function prepare(payload) {
     totalOperacoes: prepared.total_operacoes || 0,
     totalDiretas: prepared.total_operacoes_diretas || 0,
     warnings: prepared.warnings || [],
+    operations: prepared.operations || [],
+    preview: readCsvPreview(BOT_DATA_CSV),
+    csvPath: BOT_DATA_CSV,
+    jsonPath: BOT_DATA_JSON,
+  };
+}
+
+function saveReview(payload) {
+  const operations = Array.isArray(payload.operations) ? payload.operations : [];
+  const sanitized = operations.map(sanitizeOperation).filter((operation) => operation.tipo && operation.servico && operation.nome_amostra);
+  const warnings = [];
+
+  if (!sanitized.length) {
+    throw new Error("Nenhuma linha conferida para salvar.");
+  }
+
+  sanitized.forEach((operation, index) => {
+    if (!operation.numero_inicial) {
+      warnings.push(`Linha ${index + 1}: numero inicial vazio; usando 1.`);
+      operation.numero_inicial = "1";
+    }
+    if (!operation.convenio) {
+      operation.convenio = "Nenhum";
+    }
+  });
+
+  const payloadOut = {
+    entrada: payload.entrada || "conferencia_manual",
+    servicos: payload.servicos || "",
+    modo: "conferencia",
+    total_linhas_lidas: sanitized.length,
+    total_operacoes_diretas: sanitized.length,
+    total_operacoes: sanitized.length,
+    warnings,
+    operations: sanitized,
+  };
+
+  fs.writeFileSync(BOT_DATA_JSON, JSON.stringify(payloadOut, null, 2), "utf8");
+  writeOperationsCsv(BOT_DATA_CSV, sanitized);
+  state.prepared = {
+    at: new Date().toISOString(),
+    entrada: payload.entrada || "conferencia_manual",
+    abas: "Conferencia",
+    total: sanitized.length,
+  };
+
+  return {
+    totalOperacoes: sanitized.length,
+    warnings,
     preview: readCsvPreview(BOT_DATA_CSV),
     csvPath: BOT_DATA_CSV,
     jsonPath: BOT_DATA_JSON,
@@ -310,7 +416,7 @@ function status() {
     prepared: state.prepared,
     ready: fs.existsSync(READY_FILE),
     closeRequested: fs.existsSync(CLOSE_FILE),
-    log: getLogTail(),
+    log: state.botProcess || state.botStartedAt ? getLogTail() : "",
     defaults: {
       entrada: DEFAULT_ENTRY,
       entradaAntiga: LEGACY_ENTRY,
@@ -334,6 +440,8 @@ async function apiResponse(req, res) {
       sendJson(res, 200, await listSheets(payload));
     } else if (req.method === "POST" && url.pathname === "/api/prepare") {
       sendJson(res, 200, await prepare(payload));
+    } else if (req.method === "POST" && url.pathname === "/api/save-review") {
+      sendJson(res, 200, saveReview(payload));
     } else if (req.method === "POST" && url.pathname === "/api/start") {
       sendJson(res, 200, startBot(payload));
     } else if (req.method === "POST" && url.pathname === "/api/ready") {

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Solo e Cia">
+  <rect width="48" height="48" rx="8" fill="#1f7a3a"/>
+  <path d="M11 31c6.5-13.5 17-18 31-18-2 15-11 25-27 25 1.8-5.8 7.5-11.2 17.4-16.2C23.6 24.5 17.4 28.7 11 31Z" fill="#f4fbf5"/>
+  <path d="M11 36h26" stroke="#bfe6c8" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,18 @@
+{
+  "waitAfterSelectMs": 800,
+  "waitAfterAddMs": 1000,
+  "selectors": {
+    "tipo": "",
+    "servico": "",
+    "convenio": "",
+    "nome_amostra": "",
+    "numero_inicial": "",
+    "quantidade": "",
+    "talhao": "",
+    "area": "",
+    "profundidade": "",
+    "profundidade2": "",
+    "cultura": "",
+    "adicionar": ""
+  }
+}
